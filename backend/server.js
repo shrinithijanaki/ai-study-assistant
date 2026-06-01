@@ -160,6 +160,78 @@ ${text}
   }
 })
 
+app.post('/mcqs', async (req, res) => {
+  const { text } = req.body
+
+  if (!text || text.trim().length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide extracted PDF text to generate MCQs.',
+    })
+  }
+
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(500).json({
+      success: false,
+      message: 'Gemini API key is missing. Add GEMINI_API_KEY to backend/.env.',
+    })
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
+
+    // Ask Gemini for JSON so the frontend can display each MCQ cleanly.
+    const prompt = `
+Create 10 multiple-choice questions from the text below.
+
+Rules:
+- Return only valid JSON.
+- Do not include markdown formatting.
+- Do not include explanations.
+- Each question must have exactly 4 options: A, B, C, and D.
+- Include the correct answer as one letter: A, B, C, or D.
+
+JSON format:
+{
+  "mcqs": [
+    {
+      "question": "Question text here",
+      "options": {
+        "A": "Option A",
+        "B": "Option B",
+        "C": "Option C",
+        "D": "Option D"
+      },
+      "correctAnswer": "A"
+    }
+  ]
+}
+
+PDF text:
+${text}
+`
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+    })
+
+    const cleanedText = response.text.replace(/```json|```/g, '').trim()
+    const parsedResult = JSON.parse(cleanedText)
+
+    res.json({
+      success: true,
+      mcqs: parsedResult.mcqs,
+    })
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'MCQ generation failed.',
+      error: error.message,
+    })
+  }
+})
+
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`)
 })
