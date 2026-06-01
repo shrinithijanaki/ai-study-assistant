@@ -2,33 +2,86 @@ import { useState } from 'react'
 import './App.css'
 
 function App() {
-  const [uploadedFile, setUploadedFile] = useState(null)
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [extractedText, setExtractedText] = useState('')
   const [output, setOutput] = useState(
-    'Upload a PDF, then choose Summary or MCQs to see the generated study help here.',
+    'Choose a PDF, upload it, then generate study help here.',
   )
 
-  function handleFileUpload(event) {
+  function handleFileChange(event) {
     const file = event.target.files[0]
-    setUploadedFile(file)
-    setOutput('Ready to generate study material from your PDF.')
+    setSelectedFile(file)
+    setExtractedText('')
+    setOutput('PDF selected. Click Upload PDF to send it to the backend.')
   }
 
-  function handleGenerateSummary() {
-    if (!uploadedFile) {
-      setOutput('Please upload a PDF before generating a summary.')
+  async function handleUploadPdf() {
+    if (!selectedFile) {
+      setOutput('Please choose a PDF file first.')
       return
     }
 
-    setOutput(`Summary for ${uploadedFile.name} will appear here.`)
+    const formData = new FormData()
+    formData.append('pdf', selectedFile)
+
+    try {
+      const response = await fetch('http://localhost:5000/upload', {
+        method: 'POST',
+        body: formData,
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        setOutput(data.message || 'Upload failed.')
+        return
+      }
+
+      const pdfText = data.extractedText || ''
+      setExtractedText(pdfText)
+      setOutput(pdfText || 'PDF uploaded, but no text was found.')
+    } catch {
+      setOutput('Upload failed. Make sure the backend server is running.')
+    }
+  }
+
+  async function handleGenerateSummary() {
+    if (!extractedText) {
+      setOutput('Please upload a PDF with extracted text before generating a summary.')
+      return
+    }
+
+    try {
+      setOutput('Generating summary...')
+
+      const response = await fetch('http://localhost:5000/summary', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text: extractedText }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        setOutput(data.message || 'Summary generation failed.')
+        return
+      }
+
+      setOutput(data.summary)
+    } catch {
+      setOutput('Summary generation failed. Make sure the backend server is running.')
+    }
   }
 
   function handleGenerateMcqs() {
-    if (!uploadedFile) {
+    if (!selectedFile) {
       setOutput('Please upload a PDF before generating MCQs.')
       return
     }
 
-    setOutput(`MCQs for ${uploadedFile.name} will appear here.`)
+    setOutput(`MCQs for ${selectedFile.name} will appear here.`)
   }
 
   return (
@@ -37,21 +90,24 @@ function App() {
         <h1>AI Study Assistant</h1>
 
         <div className="upload-section">
-          <label className="upload-button" htmlFor="pdf-upload">
-            Upload PDF
+          <label className="choose-button" htmlFor="pdf-upload">
+            Choose PDF
           </label>
           <input
             id="pdf-upload"
             type="file"
             accept="application/pdf"
-            onChange={handleFileUpload}
+            onChange={handleFileChange}
           />
           <p className="file-name">
-            {uploadedFile ? uploadedFile.name : 'No PDF uploaded yet'}
+            {selectedFile ? selectedFile.name : 'No PDF selected yet'}
           </p>
         </div>
 
         <div className="button-row">
+          <button type="button" onClick={handleUploadPdf}>
+            Upload PDF
+          </button>
           <button type="button" onClick={handleGenerateSummary}>
             Generate Summary
           </button>
